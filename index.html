@@ -96,6 +96,7 @@ textarea{width:100%;min-height:80px;border-radius:12px;border:1.5px solid var(--
 .rrow .rh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.rrow .rh b{font-size:1.05em}.rrow .rh span{color:#555;font-size:.9em}.rrow .rh em{font-style:normal;font-weight:800;color:var(--board);min-width:3.2em;text-align:left}
 .rbar{height:9px;background:#eee;border-radius:9px;margin-top:7px;overflow:hidden}.rbar i{display:block;height:100%;border-radius:9px;background:var(--board)}
 .rbar i.g0{background:#14b8a6}.rbar i.g1{background:#2f6fd6}.rbar i.g2{background:#2e9c5a}.rbar i.g3{background:#7a4fd0}.rbar i.g4{background:#e0559a}.rbar i.g5{background:#f2c230}button.rrow:disabled{opacity:.45;cursor:default}
+.rnav[hidden],.rpick[hidden]{display:none}.rpick{margin-bottom:12px}.rpick #rYear{width:100%;margin-top:8px;padding:9px;border-radius:12px;border:2px dashed var(--board);background:#fff;color:var(--board);font:inherit;font-weight:700;cursor:pointer}.rpick b{display:block;text-align:center;margin-top:8px}
 .rempty{text-align:center;color:#777;padding:20px}
 .box h2{font:400 26px/1.1 Lalezar,sans-serif;margin:0 0 4px}
 .box p{margin:0 0 14px;color:var(--mute);font-size:14px}
@@ -171,8 +172,9 @@ input:focus,select:focus{outline:2px solid var(--coral);border-color:transparent
 
 <div class="dlg" id="dlgRep"><div class="box wide">
   <h2 id="rT">تقارير حجز التابلت</h2>
-  <div class="rtabs" id="rTabs"><button type="button" data-m="w" class="on">أسبوعي</button><button type="button" data-m="m">شهري</button><button type="button" data-m="s">فصلي</button></div>
+  <div class="rtabs" id="rTabs"><button type="button" data-m="w" class="on">أسبوعي</button><button type="button" data-m="m">شهري</button><button type="button" data-m="c">اختاري الأشهر</button></div>
   <div class="rnav"><button type="button" id="rPrev" aria-label="الفترة السابقة">›</button><b id="rLbl"></b><button type="button" id="rNext" aria-label="الفترة التالية">‹</button></div>
+  <div class="rpick" id="rPick" hidden><div class="two"><div><label for="rFrom">من شهر</label><select id="rFrom"></select></div><div><label for="rTo">لشهر</label><select id="rTo"></select></div></div><button type="button" id="rYear">من أول السنة الدراسية لليوم</button><b id="rLbl2"></b></div>
   <div id="rBody"></div>
   <div class="acts"><button class="no" type="button" id="rBack" hidden>رجوع للصفوف</button><button class="no" type="button" data-close>إغلاق</button></div>
 </div></div>
@@ -413,17 +415,22 @@ const RG=["روضة أولى","روضة ثانية","الأول","الثاني",
 const MONTHS=["كانون الثاني","شباط","آذار","نيسان","أيار","حزيران","تموز","آب","أيلول","تشرين الأول","تشرين الثاني","كانون الأول"];
 let rMode="w",rOff=0,rRows=[],rGrade=null,rSeq=0;
 const pct=(a,b)=>b?Math.round(a*1000/b)/10:0;
-// الفصل الأول: ١٥ آب – ٣١ كانون الثاني، الفصل الثاني: ١ شباط – ٣٠ حزيران
-function semOf(d){const y=d.getFullYear(),m=d.getMonth();
-  if(m>=7)return {n:1,from:new Date(y,7,15),to:new Date(y+1,0,31),y:y};
-  if(m===0)return {n:1,from:new Date(y-1,7,15),to:new Date(y,0,31),y:y-1};
-  return {n:2,from:new Date(y,1,1),to:new Date(y,5,30),y:y-1}}
+// اختيار الأشهر: آخر ٢٤ شهر لحد الشهر الجاي
+const ym=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}`;
+const ymLbl=v=>{const [y,m]=v.split("-");return `${MONTHS[+m-1]} ${y}`};
+function fillMonths(){
+  const t=new Date(),o=[];for(let i=-24;i<=1;i++)o.push(ym(new Date(t.getFullYear(),t.getMonth()+i,1)));
+  const h=o.reverse().map(v=>`<option value="${v}">${ymLbl(v)}</option>`).join("");$("rFrom").innerHTML=h;$("rTo").innerHTML=h;setYear();
+}
+// السنة الدراسية بتبلّش من آب
+function setYear(){const t=new Date(),y=t.getMonth()>=7?t.getFullYear():t.getFullYear()-1;$("rFrom").value=`${y}-08`;$("rTo").value=ym(t)}
 function rRange(){
   const t=new Date(),d=new Date(t.getFullYear(),t.getMonth(),t.getDate());
   if(rMode==="w"){const s=addDays(d,-d.getDay()+rOff*7),e=addDays(s,4);return {from:s,to:e,lbl:`أسبوع ${fmt(s)} – ${fmt(e)}/${e.getFullYear()}`}}
   if(rMode==="m"){const s=new Date(d.getFullYear(),d.getMonth()+rOff,1),e=new Date(s.getFullYear(),s.getMonth()+1,0);return {from:s,to:e,lbl:`شهر ${MONTHS[s.getMonth()]} ${s.getFullYear()}`}}
-  let x=semOf(d);for(let i=0;i<Math.abs(rOff);i++)x=semOf(rOff<0?addDays(x.from,-1):addDays(x.to,1));
-  return {from:x.from,to:x.to,lbl:`الفصل ${x.n===1?"الأول":"الثاني"} ${x.y}/${x.y+1}`};
+  let f=$("rFrom").value,e=$("rTo").value;if(f>e)[f,e]=[e,f];
+  const [fy,fm]=f.split("-").map(Number),[ey,em]=e.split("-").map(Number);
+  return {from:new Date(fy,fm-1,1),to:new Date(ey,em,0),lbl:f===e?`شهر ${ymLbl(f)}`:`من ${ymLbl(f)} لـ ${ymLbl(e)}`};
 }
 const rBar=(p,c)=>`<div class="rbar"><i class="${c||""}" style="width:${Math.max(p,p?2:0)}%"></i></div>`;
 function rTotals(list){return {n:list.length,t:list.reduce((a,x)=>a+(+x.count||0),0)}}
@@ -449,14 +456,16 @@ function renderRep(){
 }
 async function loadRep(){
   const r=rRange(),seq=++rSeq;rGrade=null;
-  $("rLbl").textContent=r.lbl;$("rNext").disabled=rOff>=1;$("rBack").hidden=true;
+  $("rLbl").textContent=r.lbl;$("rLbl2").textContent=r.lbl;$("rNext").disabled=rOff>=1;$("rPick").hidden=rMode!=="c";document.querySelector(".rnav").hidden=rMode==="c";$("rBack").hidden=true;
   $("rBody").innerHTML=`<div class="rempty">جاري تحميل التقرير…</div>`;
   try{const x=await apiGet({action:"report",from:key(r.from),to:key(r.to)});if(seq!==rSeq)return;
     if(!x.ok){$("rBody").innerHTML=`<div class="rempty">${x.error==="perm"?"التقارير بس للمشرفات.":"صار خطأ بالتقرير."}</div>`;return}
     rRows=x.rows||[];rRows.forEach(y=>{if(y.lane==="k1")y.grade=y.grade||"روضة أولى";if(y.lane==="k2")y.grade=y.grade||"روضة ثانية"});renderRep();
   }catch(_){if(seq===rSeq)$("rBody").innerHTML=`<div class="rempty">ما قدرنا نوصل، تأكدي من الإنترنت.</div>`}
 }
-$("rep").onclick=()=>{rOff=0;open("dlgRep");loadRep()};
+$("rep").onclick=()=>{rOff=0;if(!$("rFrom").options.length)fillMonths();open("dlgRep");loadRep()};
+$("rFrom").onchange=$("rTo").onchange=()=>loadRep();
+$("rYear").onclick=()=>{setYear();loadRep()};
 $("rTabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;rMode=b.dataset.m;rOff=0;$("rTabs").querySelectorAll("button").forEach(y=>y.classList.toggle("on",y===b));loadRep()};
 $("rPrev").onclick=()=>{rOff--;loadRep()};
 $("rNext").onclick=()=>{if(rOff<1){rOff++;loadRep()}};
