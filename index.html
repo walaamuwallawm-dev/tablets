@@ -99,6 +99,8 @@ textarea{width:100%;min-height:80px;border-radius:12px;border:1.5px solid var(--
 .rnav[hidden],.rpick[hidden]{display:none}.rpick{margin-bottom:12px}.rpick #rYear{width:100%;margin-top:8px;padding:9px;border-radius:12px;border:2px dashed var(--board);background:#fff;color:var(--board);font:inherit;font-weight:700;cursor:pointer}.rpick b{display:block;text-align:center;margin-top:8px}
 .rtools{display:flex;gap:8px;margin-bottom:12px}.rtools button{flex:1;padding:9px;border-radius:12px;border:none;background:var(--coral);color:#3a2c00;font:inherit;font-weight:800;cursor:pointer}.rtools button.on{background:var(--board);color:#fff}
 .rchart{margin-bottom:12px;text-align:center}.rchart canvas{width:100%;height:auto;border-radius:14px;box-shadow:0 2px 6px #0002;background:#fff}.rchart button{margin-top:8px;padding:9px 16px;border-radius:12px;border:2px solid var(--board);background:#fff;color:var(--board);font:inherit;font-weight:700;cursor:pointer}
+.toast{position:fixed;left:50%;bottom:18px;transform:translate(-50%,30px);background:#1f7a3a;color:#fff;padding:12px 20px;border-radius:14px;font-weight:700;box-shadow:0 6px 18px #0004;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:90vw;text-align:center}.toast.on{opacity:1;transform:translate(-50%,0)}.toast.err{background:#b3261e}
+.slot.bk.pend{opacity:.55;pointer-events:none}
 .rempty{text-align:center;color:#777;padding:20px}
 .box h2{font:400 26px/1.1 Lalezar,sans-serif;margin:0 0 4px}
 .box p{margin:0 0 14px;color:var(--mute);font-size:14px}
@@ -134,6 +136,7 @@ input:focus,select:focus{outline:2px solid var(--coral);border-color:transparent
   <div class="legend"><span><i class="g0"></i>الروضة</span><span><i class="g1"></i>الأول</span><span><i class="g2"></i>الثاني</span><span><i class="g3"></i>الثالث</span><span><i class="g4"></i>الرابع</span><span><i class="g5"></i>الخامس</span><span><i class="fx"></i>حجز ثابت</span></div>
   <div class="sheet" id="sheet"></div>
   <div class="status" id="st">جاري تحميل الحجوزات…</div>
+  <div class="toast" id="toast" role="status"></div>
 </main>
 
 <div class="dlg" id="dlgBook"><form class="box" id="fBook">
@@ -263,7 +266,7 @@ async function apiGet(params){
   const r=await fetch(u);return r.json();
 }
 async function apiPost(body){
-  const r=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({...body,token})});
+  const r=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({week:key(weekStart()),...body,token})});
   return r.json();
 }
 
@@ -287,7 +290,7 @@ function renderSheet(){
       if(p>LANES[g].max)return `<div class="cell ${g}"><div class="slot none">—</div></div>`;
       const list=slotList(date,g,p),left=cellLeft(date,g,p),tm=g==="k"?"":timesFor(dayIdx,g)[p-1];
       let c=`<div class="cell ${g}">`+(tm?`<div class="tm">${esc(tm)}</div>`:"");
-      c+=list.map(x=>`<button class="slot bk ${x.fixed?"fx":(GC[x.grade]||"")}${past?" past":""}" data-g="${g}" data-p="${p}" data-k="${x.fixed?"f":"b"}" data-id="${esc(x.id)}"><em>${cntOf(x,g)}</em><b>${esc(x.teacher)}${x.fixed?'<i class="pin">ثابت</i>':""}${x.note?'<i class="pin">ملاحظة</i>':""}</b><span>${esc(x.cls)}</span>${g==="k"?`<i class="t">${esc(tOf("k",p,x.grade)||"")}</i>`:""}</button>`).join("");
+      c+=list.map(x=>`<button class="slot bk ${x.fixed?"fx":(GC[x.grade]||"")}${past?" past":""}${x.pend?" pend":""}" data-g="${g}" data-p="${p}" data-k="${x.fixed?"f":"b"}" data-id="${esc(x.id)}"><em>${cntOf(x,g)}</em><b>${esc(x.teacher)}${x.fixed?'<i class="pin">ثابت</i>':""}${x.note?'<i class="pin">ملاحظة</i>':""}</b><span>${esc(x.cls)}</span>${g==="k"?`<i class="t">${esc(tOf("k",p,x.grade)||"")}</i>`:""}</button>`).join("");
       if(past)c+=list.length?"":`<button class="slot past" disabled>—</button>`;
       else if(left>0)c+=`<button class="slot av" data-g="${g}" data-p="${p}" data-new="1">+ متاح ${left===LANES[g].n?"":`(باقي ${left})`}</button>`;
       else c+=`<div class="slot full">محجوزة بالكامل</div>`;
@@ -313,6 +316,11 @@ async function load(quiet){
     const r=await apiGet({week:key(weekStart())});
     if(seq!==loadSeq)return;
     if(!r.ok){setStatus("صار خطأ بتحميل الحجوزات.",1);return}
+    apply(r);
+  }catch(_){if(seq===loadSeq)setStatus("ما قدرنا نوصل للحجوزات، تأكدي من الإنترنت.",1)}
+}
+// تطبيق بيانات الأسبوع (من التحميل أو من رد الحفظ)
+function apply(r){
     if(token&&!r.role){token="";store.set("tb_token","")}
     const m={},f={};
     const fixLane=x=>{if(x.lane==="k1"||x.lane==="k2")x.lane="k"};
@@ -322,8 +330,11 @@ async function load(quiet){
     bookings=m;fixed=f;times=r.times||{};role=r.role||null;myGrades=r.grades||[];$("out").textContent=role?"خروج":"دخول";if(r.name){myName=r.name;store.set("tb_me",myName)}
     $("gear").hidden=!isAdmin();$("rep").hidden=!isAdmin();renderHead();renderSheet();
     setStatus(!role?"للحجز اضغطي «متاح» وادخلي بإيميل المدرسة":`أهلًا ${myName||""} • `+(isAdmin()?"إنتِ مشرفة، اضغطي على أي حجز لتعديله":role==="editor"?`بتقدري تعدّلي وتلغي حجوزات ${myGrades.map(y=>(/^روضة/.test(y)?"":"الصف ")+y).join(" و")}`:"اضغطي على «متاح» للحجز"));
-  }catch(_){if(seq===loadSeq)setStatus("ما قدرنا نوصل للحجوزات، تأكدي من الإنترنت.",1)}
 }
+// رد الحفظ فيه الجدول الجديد: بنطبقه على طول بدل تحميل ثاني
+function applySaved(r,wk){loadSeq++;if(r.bookings&&wk===key(weekStart()))apply(r);else load(true)}
+let toastT=0;
+function toast(t,err){const el=$("toast");el.textContent=t;el.className="toast on"+(err?" err":"");clearTimeout(toastT);toastT=setTimeout(()=>el.className="toast",err?5000:2200)}
 
 $("days").onclick=e=>{const b=e.target.closest(".day");if(!b)return;dayIdx=+b.dataset.i;render()};
 $("prev").onclick=()=>{if(off>0){off--;pickDefaultDay();bookings={};render();load()}};
@@ -386,21 +397,33 @@ $("fBook").onsubmit=async e=>{
   const teacher=$("tName").value.trim(),sec=$("sec").value.trim(),count=Math.floor(+$("cnt").value),grade=$("grade").value;
   if(!teacher){$("bMsg").textContent="اكتبي الاسم";return}
   if(!(count>=1)){$("bMsg").textContent="اكتبي عدد التابلت";return}
+  const body={lane:q.g,period:q.p,teacher,grade,sec,count,note:isAdmin()?$("note").value.trim():""},wk=key(weekStart());
+  if(!q.edit){
+    // حجز جديد: بيبين على طول، والحفظ بيكمل بالخلفية
+    const isF=$("fix").checked&&isAdmin(),map=isF?fixed:bookings,k=isF?`${dayIdx}_${q.g}_${q.p}`:`${q.date}_${q.g}_${q.p}`;
+    const tmp={id:"tmp"+Date.now(),teacher,grade,sec,count,fixed:isF,pend:1};tmp.cls=clsOf(tmp);
+    (map[k]=map[k]||[]).push(tmp);close();renderSheet();toast("جاري الحفظ…");
+    const undo=m=>{const l=map[k]||[],i=l.indexOf(tmp);if(i>=0)l.splice(i,1);renderSheet();toast(m,1)};
+    try{
+      const r=isF?await apiPost({action:"addFixed",day:dayIdx,...body}):await apiPost({action:"book",date:q.date,day:dayIdx,week:wk,...body});
+      if(r.ok){applySaved(r,wk);toast("انحجز ✓")}else{undo(errMsg(r));if(r.error==="auth"){logout();openLogin()}else load(true)}
+    }catch(_){undo("ما قدرنا نوصل، الحجز ما انحفظ. تأكدي من الإنترنت.")}
+    return;
+  }
   const btn=$("fBook").querySelector(".go");btn.disabled=true;$("bMsg").textContent="جاري الحفظ…";
   try{
-    const body={lane:q.g,period:q.p,teacher,grade,sec,count,note:isAdmin()?$("note").value.trim():""};
-    const r=q.edit?await apiPost({action:"edit",id:q.x.id,fixed:q.isFixed,...body})
-      :($("fix").checked&&isAdmin())?await apiPost({action:"addFixed",day:dayIdx,...body})
-      :await apiPost({action:"book",date:q.date,day:dayIdx,week:key(weekStart()),...body});
-    if(r.ok){close();load(true)}else{$("bMsg").textContent=errMsg(r);if(r.error==="auth"){close();logout();openLogin()}}
+    const r=await apiPost({action:"edit",id:q.x.id,fixed:q.isFixed,...body});
+    if(r.ok){close();applySaved(r,wk);toast("انحفظ التعديل ✓")}else{$("bMsg").textContent=errMsg(r);if(r.error==="auth"){close();logout();openLogin()}}
   }catch(_){$("bMsg").textContent="ما قدرنا نوصل، تأكدي من الإنترنت."}
   finally{btn.disabled=false}
 };
 $("vDel").onclick=async()=>{
   const q=pending;if(!q)return;
   if($("vDel").dataset.sure!=="1"){$("vDel").dataset.sure="1";$("vDel").textContent="متأكدة؟ اضغطي مرة ثانية";return}
-  try{const r=await apiPost({action:"del",id:q.x.id,fixed:q.isFixed});if(r.ok){close();load(true)}else $("vMsg").textContent=errMsg(r)}
+  $("vDel").disabled=true;$("vMsg").textContent="جاري الإلغاء…";const wk=key(weekStart());
+  try{const r=await apiPost({action:"del",id:q.x.id,fixed:q.isFixed});if(r.ok){close();applySaved(r,wk);toast("انلغى الحجز ✓")}else $("vMsg").textContent=errMsg(r)}
   catch(_){$("vMsg").textContent="ما زبط الإلغاء، جربي كمان مرة."}
+  finally{$("vDel").disabled=false}
 };
 function fillTimes(){
   const d=$("tDay").value,ta=d==="all"?timesFor("all","a"):timesFor(+d,"a"),tb=d==="all"?timesFor("all","b"):timesFor(+d,"b");
@@ -413,7 +436,8 @@ $("gear").onclick=()=>{$("tDay").value=String(dayIdx);fillTimes();open("dlgTimes
 $("fTimes").onsubmit=async e=>{
   e.preventDefault();
   const a=[],b=[];for(let i=0;i<P;i++){a.push($("ta"+i).value.trim());b.push($("tb"+i).value.trim())}
-  try{const r=await apiPost({action:"times",day:$("tDay").value,times:{a,b}});if(r.ok){close();load(true)}else $("tMsg").textContent=errMsg(r)}
+  const wk=key(weekStart());
+  try{const r=await apiPost({action:"times",day:$("tDay").value,times:{a,b}});if(r.ok){close();applySaved(r,wk);toast("انحفظت الأوقات ✓")}else $("tMsg").textContent=errMsg(r)}
   catch(_){$("tMsg").textContent="ما زبط الحفظ."}
 };
 
