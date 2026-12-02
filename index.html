@@ -219,6 +219,9 @@ function baseSunday(){
 let base=baseSunday(),off=0,dayIdx=0,bookings={},fixed={},times={};
 let token=store.get("tb_token"),myName=store.get("tb_me"),role=null,pending=null,loadSeq=0;
 const isAdmin=()=>role==="admin";
+// المحررة: بتحجز للكل، وبتعدّل وتلغي الحجوزات العادية لصفوفها بس
+let myGrades=[];
+const canEdGrade=gr=>role==="editor"&&myGrades.includes(gr);
 
 const weekStart=()=>addDays(base,off*7);
 const fmt=d=>`${d.getDate()}/${d.getMonth()+1}`;
@@ -312,9 +315,9 @@ async function load(quiet){
     r.bookings.forEach(x=>{fixLane(x);x.cls=clsOf(x);const k=`${x.date}_${x.lane}_${x.period}`;(m[k]=m[k]||[]).push(x)});
     r.fixed.forEach(x=>{fixLane(x);x.cls=clsOf(x);x.fixed=true;const k=`${x.day}_${x.lane}_${x.period}`;(f[k]=f[k]||[]).push(x)});
     Object.values(m).forEach(l=>l.sort((a,b)=>(+a.at||0)-(+b.at||0)));
-    bookings=m;fixed=f;times=r.times||{};role=r.role||null;$("out").textContent=role?"خروج":"دخول";if(r.name){myName=r.name;store.set("tb_me",myName)}
+    bookings=m;fixed=f;times=r.times||{};role=r.role||null;myGrades=r.grades||[];$("out").textContent=role?"خروج":"دخول";if(r.name){myName=r.name;store.set("tb_me",myName)}
     $("gear").hidden=!isAdmin();$("rep").hidden=!isAdmin();renderHead();renderSheet();
-    setStatus(!role?"للحجز اضغطي «متاح» وادخلي بإيميل المدرسة":`أهلًا ${myName||""} • `+(isAdmin()?"إنتِ مشرفة، اضغطي على أي حجز لتعديله":"اضغطي على «متاح» للحجز"));
+    setStatus(!role?"للحجز اضغطي «متاح» وادخلي بإيميل المدرسة":`أهلًا ${myName||""} • `+(isAdmin()?"إنتِ مشرفة، اضغطي على أي حجز لتعديله":role==="editor"?`بتقدري تعدّلي وتلغي حجوزات ${myGrades.map(y=>(/^روضة/.test(y)?"":"الصف ")+y).join(" و")}`:"اضغطي على «متاح» للحجز"));
   }catch(_){if(seq===loadSeq)setStatus("ما قدرنا نوصل للحجوزات، تأكدي من الإنترنت.",1)}
 }
 
@@ -337,9 +340,9 @@ function updLeft(keep){
 }
 $("grade").onchange=()=>{fillSecs();updLeft()};
 function openBook(g,p,left,x){
-  $("grade").innerHTML=LANES[g].grades.map(y=>`<option${x&&y===x.grade?" selected":""}>${y}</option>`).join("");
+  $("grade").innerHTML=(x&&!isAdmin()&&canEdGrade(x.grade)?LANES[g].grades.filter(y=>myGrades.includes(y)):LANES[g].grades).map(y=>`<option${x&&y===x.grade?" selected":""}>${y}</option>`).join("");
   fillSecs(x&&x.sec);
-  $("tName").value=x?x.teacher:(myName||"");$("tName").readOnly=!isAdmin();
+  $("tName").value=x?x.teacher:(myName||"");$("tName").readOnly=!(isAdmin()||(x&&canEdGrade(x.grade)));
   $("bMsg").textContent="";if(x)$("cnt").value=cntOf(x,g);updLeft(!!x);
   $("fixRow").hidden=!isAdmin()||!!x;$("fix").checked=false;
   $("noteRow").hidden=!isAdmin();$("note").value=x&&x.note||"";
@@ -358,13 +361,13 @@ $("sheet").onclick=e=>{
   pending={g,p,date,x,isFixed};
   $("vT").textContent=x.teacher;
   $("vS").textContent=`${x.cls} • ${cntOf(x,g)} تابلت — ${slotLabel(g,p)}${isFixed?" — حجز ثابت كل أسبوع":""}`;$("vN").textContent=x.note?"ملاحظة: "+x.note:"";$("vN").hidden=!x.note;$("vMsg").textContent="";
-  const can=isAdmin()&&(isFixed||date>=key(new Date()));
+  const can=(isAdmin()&&(isFixed||date>=key(new Date())))||(canEdGrade(x.grade)&&!isFixed&&date>=key(new Date()));
   $("vDel").textContent=isFixed?"إلغاء الحجز الثابت":"إلغاء الحجز";$("vDel").dataset.sure="";
   $("vDel").hidden=!can;$("vEdit").hidden=!can;
   open("dlgView");
 };
 $("vEdit").onclick=()=>{
-  const q=pending;if(!q||!isAdmin())return;const {x,g,p,date}=q;
+  const q=pending;if(!q||!(isAdmin()||canEdGrade(q.x.grade)))return;const {x,g,p,date}=q;
   document.querySelectorAll(".dlg.on").forEach(d=>d.classList.remove("on"));
   pending={...q,edit:true};
   $("bT").textContent="تعديل الحجز";
