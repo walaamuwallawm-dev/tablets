@@ -193,7 +193,7 @@ const API_URL="https://script.google.com/macros/s/AKfycbwPEcfCTu6pDPnIRRPeMAdnjL
 
 const DAYS=["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس"];
 // الروضة والأول–الثالث بيشتركوا بنفس الـ١٥ تابلت (pool)
-const LANES={k:{name:"الروضة",n:15,pool:"a",max:6,grades:["روضة أولى","روضة ثانية"]},a:{name:"الأول – الثالث",n:15,pool:"a",max:8,grades:["الأول","الثاني","الثالث"]},b:{name:"الرابع – الخامس",n:20,pool:"b",max:8,grades:["الرابع","الخامس"]}};
+const LANES={k:{name:"الروضة",n:15,pool:"a",max:6,grades:["روضة أولى","روضة ثانية"]},a:{name:"الأول – الثالث",n:15,pool:"a",max:8,grades:["الأول","الثاني","الثالث"]},b:{name:"الرابع – الخامس",n:22,pool:"b",max:8,grades:["الرابع","الخامس"]}};
 const ORDER=["k","a","b"];
 const poolLanes=g=>ORDER.filter(x=>LANES[x].pool===LANES[g].pool);
 const AB=["أ","ب","ج","د","هـ","و"];
@@ -206,7 +206,11 @@ const DEF_TIMES={
   "روضة ثانية":["9:20 - 9:50","9:50 - 10:20","10:50 - 11:20","11:20 - 11:50","11:50 - 12:20","12:20 - 12:50"],
   b:["8:00 - 8:40","9:10 - 9:50","10:00 - 10:40","10:40 - 11:20","11:40 - 12:20","12:20 - 1:00","1:10 - 1:50","1:50 - 2:30"]};
 // أوقات خاصة لأيام معيّنة (٢ = الثلاثاء، ٤ = الخميس) — بتنعبى لما توصل
-const DEF_DAY={};
+const DEF_DAY={
+  2:{a:["8:00 - 8:35","8:35 - 9:10","9:25 - 10:00","10:45 - 11:20","11:20 - 11:55","11:55 - 12:30","",""]},
+  4:{a:["8:00 - 8:35","8:35 - 9:10","9:25 - 10:00","10:45 - 11:20","11:20 - 11:55","11:55 - 12:30","12:40 - 1:15","1:15 - 1:50"]}};
+// حصة مسكّرة: اليوم إله أوقات خاصة وهالحصة فاضية
+function closedP(d,g,p){if(g==="k")return false;const pick=o=>o&&o[g]&&o[g].some(Boolean)?o[g]:null,a=pick(times[String(d)])||pick(DEF_DAY[d]);return !!a&&!a[p-1]}
 const GC={"روضة أولى":"g0","روضة ثانية":"g0","الأول":"g1","الثاني":"g2","الثالث":"g3","الرابع":"g4","الخامس":"g5"};
 const P=8,SWITCH_HOUR=14;
 const maxAhead=()=>{const n=new Date(),d=n.getDay();if(d===4&&n.getHours()<SWITCH_HOUR)return 1;if(d===3&&role==="admin")return 1;return 0};
@@ -287,7 +291,7 @@ function renderSheet(){
   let h=`<div class="row head"><div></div><div class="lk">${LANES.k.name}<small>من نفس الـ15</small></div><div class="la">${LANES.a.name}<small>${LANES.a.n} تابلت</small></div><div class="lb">${LANES.b.name}<small>${LANES.b.n} تابلت</small></div></div>`;
   for(let p=1;p<=P;p++){
     h+=`<div class="row"><div class="pn">${p}</div>`+ORDER.map(g=>{
-      if(p>LANES[g].max)return `<div class="cell ${g}"><div class="slot none">—</div></div>`;
+      if(p>LANES[g].max||closedP(dayIdx,g,p))return `<div class="cell ${g}"><div class="slot none">—</div></div>`;
       const list=slotList(date,g,p),left=cellLeft(date,g,p),tm=g==="k"?"":timesFor(dayIdx,g)[p-1];
       let c=`<div class="cell ${g}">`+(tm?`<div class="tm">${esc(tm)}</div>`:"");
       c+=list.map(x=>`<button class="slot bk ${x.fixed?"fx":(GC[x.grade]||"")}${past?" past":""}${x.pend?" pend":""}" data-g="${g}" data-p="${p}" data-k="${x.fixed?"f":"b"}" data-id="${esc(x.id)}"><em>${cntOf(x,g)}</em><b>${esc(x.teacher)}${x.fixed?'<i class="pin">ثابت</i>':""}${x.note?'<i class="pin">ملاحظة</i>':""}</b><span>${esc(x.cls)}</span>${g==="k"?`<i class="t">${esc(tOf("k",p,x.grade)||"")}</i>`:""}</button>`).join("");
@@ -389,7 +393,7 @@ $("vEdit").onclick=()=>{
   openBook(g,p,0,x);
 };
 
-const ERR={full:r=>r.left>0?`الباقي ${r.left} تابلت بس.`:"للأسف الحصة انحجزت بالكامل هلأ.",busy:()=>"في حدا عم يحجز هلأ، جربي بعد ثواني.",perm:()=>"هاد بس للمشرفات.",past:()=>"ما بنقدر نحجز بيوم خلص.",gone:()=>"هالحجز انمسح من قبل.",auth:()=>"انتهت صلاحية الدخول، ادخلي من جديد."};
+const ERR={full:r=>r.left>0?`الباقي ${r.left} تابلت بس.`:"للأسف الحصة انحجزت بالكامل هلأ.",busy:()=>"في حدا عم يحجز هلأ، جربي بعد ثواني.",perm:()=>"هاد بس للمشرفات.",past:()=>"ما بنقدر نحجز بيوم خلص.",noperiod:()=>"ما في هالحصة بهاليوم.",gone:()=>"هالحجز انمسح من قبل.",auth:()=>"انتهت صلاحية الدخول، ادخلي من جديد."};
 const errMsg=r=>(ERR[r&&r.error]||(()=>"صار خطأ، جربي كمان مرة."))(r||{});
 
 $("fBook").onsubmit=async e=>{
