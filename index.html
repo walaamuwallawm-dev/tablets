@@ -145,7 +145,7 @@ input:focus,select:focus{outline:2px solid var(--coral);border-color:transparent
 
 <div class="dlg" id="dlgBook"><form class="box" id="fBook">
   <h2 id="bT">حجز</h2><p id="bS"></p>
-  <label for="tName">اسم المعلمة</label><input id="tName" required autocomplete="off" list="tList"><datalist id="tList"></datalist>
+  <label for="tName">اسم المعلمة</label><input id="tName" required autocomplete="off">
   <div class="two">
     <div><label for="grade">الصف</label><select id="grade" required></select></div>
     <div><label for="sec">الشعبة</label><select id="sec"></select></div>
@@ -375,8 +375,8 @@ $("grade").onchange=()=>{fillSecs();updLeft()};
 function openBook(g,p,left,x){
   $("grade").innerHTML=(x&&!isAdmin()&&canEdGrade(x.grade)?LANES[g].grades.filter(y=>myGrades.includes(y)):LANES[g].grades).map(y=>`<option${x&&y===x.grade?" selected":""}>${y}</option>`).join("");
   fillSecs(x&&x.sec);
-  // اسم المعلمة بيبلش فاضي: بتكتبه أو بتختاره من القائمة
-  $("tName").value=x?x.teacher:"";$("tName").placeholder="اكتبي أو اختاري اسم المعلمة";if(!x)loadTList();$("tName").readOnly=!!x&&!(isAdmin()||canEdGrade(x.grade));
+  // اسم المعلمة بيبلش فاضي وبتكتبه بإيدها
+  $("tName").value=x?x.teacher:"";$("tName").placeholder="اكتبي اسم المعلمة";$("tName").readOnly=!!x&&!(isAdmin()||canEdGrade(x.grade));
   $("bMsg").textContent="";if(x)$("cnt").value=cntOf(x,g);updLeft(!!x);
   $("fixRow").hidden=!isAdmin()||!!x;$("fix").checked=false;
   $("noteRow").hidden=!isAdmin();$("note").value=x&&x.note||"";
@@ -595,11 +595,6 @@ $("rBack").onclick=()=>{rGrade=null;renderRep()};
 $("rChartBtn").onclick=()=>{rChartOn=!rChartOn;renderRep()};
 $("rXls").onclick=()=>exportXlsx();
 $("rPng").onclick=()=>$("rCanvas").toBlob(b=>saveBlob(b,`رسم ${rGrade?gName(rGrade):"الصفوف"} - ${rLbl}.png`),"image/png");
-
-// قائمة أسماء المعلمات (مرة وحدة)
-let tListDone=false;
-async function loadTList(){if(tListDone)return;tListDone=true;
-  try{const r=await apiGet({action:"names"});if(r.ok)$("tList").innerHTML=r.list.map(n=>`<option value="${esc(n)}">`).join("");else tListDone=false}catch(_){tListDone=false}}
 
 // ===== كلمات السر (للمشرفات) =====
 $("pwBtn").onclick=async()=>{
