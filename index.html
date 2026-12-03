@@ -173,7 +173,7 @@ input:focus,select:focus{outline:2px solid var(--coral);border-color:transparent
 </form></div>
 
 <div class="dlg" id="dlgPw"><form class="box" id="fPw">
-  <h2>كلمات السر</h2><p>اختاري المعلمة واكبسي «كلمة سر جديدة». القديمة بتبطل تشتغل، والجديدة بتطلع هون مرة وحدة بس، فاكتبيها وابعتيلها ياها.</p>
+  <h2>كلمات السر</h2><p>اختاري المعلمة لتشوفي كلمة السر تبعها. «كلمة سر جديدة» بتعملها وحدة جديدة، والقديمة بتبطل تشتغل.</p>
   <label for="pwWho">المعلمة</label><select id="pwWho"></select>
   <div class="pwout" id="pwOut" hidden></div>
   <div class="msg" id="pwMsg"></div>
@@ -597,22 +597,25 @@ $("rPng").onclick=()=>$("rCanvas").toBlob(b=>saveBlob(b,`رسم ${rGrade?gName(r
 // ===== كلمات السر (للمشرفات) =====
 $("pwBtn").onclick=async()=>{
   $("pwOut").hidden=true;$("pwMsg").textContent="";open("dlgPw");
-  if($("pwWho").options.length)return;
+  if($("pwWho").options.length>1){showPw();return}
   $("pwWho").innerHTML=`<option>جاري التحميل…</option>`;
   try{const r=await apiGet({action:"teachers"});
     if(!r.ok){$("pwMsg").textContent="ما قدرنا نجيب القائمة.";return}
-    $("pwWho").innerHTML=r.list.sort((a,b)=>a.name.localeCompare(b.name)).map(t=>`<option value="${esc(t.email)}">${esc(t.name)} — ${esc(t.email)}</option>`).join("")}
+    $("pwWho").innerHTML=r.list.sort((a,b)=>a.name.localeCompare(b.name)).map(t=>`<option value="${esc(t.email)}" data-pw="${esc(t.pass||"")}">${esc(t.name)} — ${esc(t.email)}</option>`).join("")}
   catch(_){$("pwMsg").textContent="ما قدرنا نوصل، تأكدي من الإنترنت."}
+  showPw();
 };
-$("pwWho").onchange=()=>{$("pwOut").hidden=true;$("pwMsg").textContent=""};
+function showPw(t){const o=$("pwWho").selectedOptions[0];if(!o||!o.value.includes("@"))return;const pw=o.dataset.pw,name=o.textContent.split(" — ")[0];
+  $("pwOut").innerHTML=pw?`${t||"كلمة السر"} لـ${esc(name)}:<b>${esc(pw)}</b><button type="button" id="pwCopy">نسخ</button>`:`${esc(name)} ما إلها كلمة سر لسا. اكبسي «كلمة سر جديدة».`;$("pwOut").hidden=false;
+  const c=$("pwCopy");if(c)c.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(pw).then(()=>c.textContent="انتسخت ✓")}}
+$("pwWho").onchange=()=>{$("pwMsg").textContent="";$("pwGo").dataset.sure="";$("pwGo").textContent="كلمة سر جديدة";showPw()};
 $("fPw").onsubmit=async e=>{
   e.preventDefault();const email=$("pwWho").value;if(!email||!email.includes("@"))return;
   const name=$("pwWho").selectedOptions[0].textContent.split(" — ")[0];
   if($("pwGo").dataset.sure!==email){$("pwGo").dataset.sure=email;$("pwGo").textContent="متأكدة؟ القديمة رح تبطل";return}
   $("pwGo").dataset.sure="";$("pwGo").textContent="كلمة سر جديدة";$("pwGo").disabled=true;$("pwMsg").textContent="جاري…";
   try{const r=await apiPost({action:"setPass",email});
-    if(r.ok){$("pwMsg").textContent="";$("pwOut").innerHTML=`كلمة السر الجديدة لـ${esc(name)}:<b>${esc(r.pass)}</b><button type="button" id="pwCopy">نسخ</button>`;$("pwOut").hidden=false;
-      $("pwCopy").onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(r.pass).then(()=>$("pwCopy").textContent="انتسخت ✓")}}
+    if(r.ok){$("pwMsg").textContent="";$("pwWho").selectedOptions[0].dataset.pw=r.pass;showPw("كلمة السر الجديدة")}
     else $("pwMsg").textContent=errMsg(r)}
   catch(_){$("pwMsg").textContent="ما قدرنا نوصل، تأكدي من الإنترنت."}
   finally{$("pwGo").disabled=false}
