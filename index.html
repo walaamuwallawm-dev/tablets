@@ -115,7 +115,8 @@ textarea{width:100%;min-height:80px;border-radius:12px;border:1.5px solid var(--
 .ptab td.pp{width:34px;text-align:center;font-weight:800;font-size:14px;background:#f3eee6;vertical-align:middle}
 .pb{border-right:4px solid #8a1518;background:#faf7f2;padding:1px 4px;margin-bottom:2px;border-radius:3px;line-height:1.3}
 .pb b{font-weight:800}.pb i{font-style:normal;color:#555;font-size:9px}.pb u{text-decoration:none;color:#8a1518;font-weight:800}
-.pb.g0{border-color:#14b8a6}.pb.g1{border-color:#2f6fd6}.pb.g2{border-color:#2e9c5a}.pb.g3{border-color:#7a4fd0}.pb.g4{border-color:#e0559a}.pb.g5{border-color:#f2c230}.pb.fx{border-color:#e8590c;background:#fff1e6}
+.pb.p-g0{border-color:#14b8a6}.pb.p-g1{border-color:#2f6fd6}.pb.p-g2{border-color:#2e9c5a}.pb.p-g3{border-color:#7a4fd0}.pb.p-g4{border-color:#e0559a}.pb.p-g5{border-color:#f2c230}.pb.p-fx{border-color:#e8590c;background:#fff1e6}
+#printArea .pb{color:#000}
 .pnone{color:#bbb;text-align:center}.pfoot{margin-top:4px;font-size:9px;color:#777;display:flex;justify-content:space-between}
 .pkey span{display:inline-block;border-right:4px solid;padding:0 4px;margin-left:6px}
 @media print{
@@ -617,7 +618,7 @@ $("rPng").onclick=()=>$("rCanvas").toBlob(b=>saveBlob(b,`رسم ${rGrade?gName(r
 
 // ===== طباعة جدول الأسبوع (للمشرفات) — الأسبوع كله بصفحة وحدة =====
 function printWeek(){
-  const s=weekStart(),now=new Date(),SH={k:"روضة",a:"١–٣",b:"٤–٥"};
+  const s=weekStart(),now=new Date();
   let h=`<div class="phead"><h2>جدول حجز التابلت — أسبوع ${fmt(s)} – ${fmt(addDays(s,4))}/${addDays(s,4).getFullYear()}</h2><span>مدارس الدر المنثور</span></div>`;
   h+=`<table class="ptab"><thead><tr><th style="width:34px">الحصة</th>${DAYS.map((n,i)=>`<th>${n}<small>${fmt(addDays(s,i))}</small></th>`).join("")}</tr></thead><tbody>`;
   for(let p=1;p<=P;p++){
@@ -628,7 +629,7 @@ function printWeek(){
         if(p>LANES[g].max||closedP(i,g,p))return;
         [...(fixed[`${i}_${g}_${p}`]||[]),...(bookings[`${date}_${g}_${p}`]||[])].filter(x=>!x.pend).forEach(x=>{
           const tm=g==="k"?(DEF_TIMES[x.grade]||[])[p-1]:timesFor(i,g)[p-1];
-          c+=`<div class="pb ${x.fixed?"fx":(GC[x.grade]||"")}"><b>${esc(clsOf(x))}</b> — ${esc(x.teacher)} — <u>${cntOf(x,g)}</u>${x.fixed?" <i>(ثابت)</i>":""}${tm?` <i dir="ltr">${esc(tm)}</i>`:""}${x.note?`<br><i>📝 ${esc(x.note)}</i>`:""}</div>`;
+          c+=`<div class="pb p-${x.fixed?"fx":(GC[x.grade]||"")}"><b>${esc(clsOf(x))}</b> — ${esc(x.teacher)} — <u>${cntOf(x,g)}</u>${x.fixed?" <i>(ثابت)</i>":""}${tm?` <i dir="ltr">${esc(tm)}</i>`:""}${x.note?`<br><i>📝 ${esc(x.note)}</i>`:""}</div>`;
         });
       });
       h+=`<td>${c||`<div class="pnone">—</div>`}</td>`;
